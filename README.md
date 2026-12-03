@@ -1,0 +1,10 @@
+# Suivi des ventes Vinted
+
+Petite app web (mobile) pour suivre les ventes de deux comptes Vinted :
+**Achat / revente perso** et **Impressions 3D**.
+
+- Ajout d'une vente : nom, prix, date d'envoi, cases « reçu sur Vinted » et « argent viré ».
+- Récapitulatifs par semaine et par mois.
+- Données enregistrées dans le navigateur du téléphone (pas de serveur). Bouton « Sauvegarder » pour exporter un fichier de secours.
+
+En ligne via GitHub Pages : https://pixelcatchoff-rgb.github.io/suivi-ventes-vinted/
