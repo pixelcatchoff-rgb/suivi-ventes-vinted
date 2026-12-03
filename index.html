@@ -88,6 +88,8 @@ th{font-size:.75rem;color:var(--muted);font-weight:600;text-transform:uppercase}
 tr:last-child td{border-bottom:0}
 td .sub{display:block;color:var(--muted);font-size:.75rem}
 .warn{color:var(--warn)} .ok{color:var(--ok)} .neg{color:var(--danger)}
+tr.click{cursor:pointer}
+.lotbox{background:var(--accent-soft);border-radius:12px;padding:10px 12px 0;margin-bottom:12px}
 .sale .profit{font-size:.85rem;margin-top:2px;color:var(--muted)}
 .sale .profit b{color:var(--ok)} .sale .profit b.neg{color:var(--danger)}
 
@@ -102,6 +104,7 @@ dialog::backdrop{background:#0008}
 dialog form{padding:18px}
 dialog h2{margin:0 0 14px;font-size:1.15rem}
 label.f{display:block;margin-bottom:12px;font-size:.85rem;color:var(--muted)}
+label.f select{display:block;width:100%;margin-top:4px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px;color:var(--text);-webkit-appearance:none;appearance:none}
 label.f input{display:block;width:100%;margin-top:4px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px}
 .row2{display:flex;gap:10px}.row2>*{flex:1;min-width:0}
 label.f input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;height:46px;text-align:left}
@@ -173,6 +176,7 @@ label.f input::-webkit-date-and-time-value{text-align:left}
       <div class="filters">
         <button data-p="week" class="on">Par semaine</button>
         <button data-p="month">Par mois</button>
+        <button data-p="lots">Par lot</button>
         <button data-p="items">Par article</button>
       </div>
       <div id="profit"></div>
@@ -189,6 +193,19 @@ label.f input::-webkit-date-and-time-value{text-align:left}
     <label class="f">Nom de l'article
       <input name="name" required autocomplete="off" placeholder="ex. Veste en jean Levi's">
     </label>
+    <label class="f" id="lotField">Acheté dans un lot ?
+      <select name="lot"></select>
+    </label>
+    <div class="lotbox hidden" id="newLotBox">
+      <div class="row2">
+        <label class="f">Nom du lot
+          <input name="newLotName" autocomplete="off" placeholder="ex. Grand sac vêtements">
+        </label>
+        <label class="f">Prix du lot (€)
+          <input name="newLotCost" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0,00">
+        </label>
+      </div>
+    </div>
     <div class="row2">
       <label class="f" id="costField">Prix d'achat (€)
         <input name="cost" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0,00">
@@ -212,6 +229,28 @@ label.f input::-webkit-date-and-time-value{text-align:left}
     </div>
   </form>
 </dialog>
+<dialog id="lotDlg">
+  <form method="dialog" id="lotForm">
+    <h2>Modifier le lot</h2>
+    <label class="f">Nom du lot
+      <input name="name" required autocomplete="off">
+    </label>
+    <div class="row2">
+      <label class="f">Prix du lot (€)
+        <input name="cost" type="number" inputmode="decimal" step="0.01" min="0" required>
+      </label>
+      <label class="f">Date d'achat du lot
+        <input name="date" type="date" required>
+      </label>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn danger" id="lotDelBtn">Supprimer</button>
+      <span class="grow"></span>
+      <button type="button" class="btn" id="lotCancelBtn">Annuler</button>
+      <button type="submit" class="btn primary">Enregistrer</button>
+    </div>
+  </form>
+</dialog>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -228,8 +267,8 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 
 // ---------- Stockage ----------
 function load() {
-  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.perso && d.p3d) return d; } catch (e) {}
-  return { perso: [], p3d: [] };
+  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.perso && d.p3d) { d.lots ||= []; return d; } } catch (e) {}
+  return { perso: [], p3d: [], lots: [] };
 }
 let data = load();
 function save() {
@@ -363,7 +402,8 @@ function render() {
           <div class="price">${eur(s.price)}</div>
         </div>
         <div class="date">🛒 Date d'achat : ${fmtDate(s.shipDate)}</div>
-        ${space === 'perso' && hasCost(s) ? `<div class="profit">Acheté ${eur(s.cost)} · Bénéfice <b class="${s.price - s.cost < 0 ? 'neg' : ''}">${signed(s.price - s.cost)}</b></div>` : ''}
+        ${space === 'perso' && lotOf(s) ? `<div class="profit">📦 Lot : ${esc(lotOf(s).name)} (${eur(lotOf(s).cost)})</div>` : ''}
+        ${space === 'perso' && !lotOf(s) && hasCost(s) ? `<div class="profit">Acheté ${eur(s.cost)} · Bénéfice <b class="${s.price - s.cost < 0 ? 'neg' : ''}">${signed(s.price - s.cost)}</b></div>` : ''}
         <div class="checks">
           <label class="chk ${s.received ? 'done' : ''}"><input type="checkbox" data-k="received" ${s.received ? 'checked' : ''}>
             <span>Reçu sur Vinted${s.receivedAt ? `<small>le ${fmtDate(s.receivedAt)}</small>` : ''}</span></label>
@@ -391,47 +431,112 @@ function render() {
   }
 }
 function hasCost(s) { return typeof s.cost === 'number' && !isNaN(s.cost); }
+function lotOf(s) { return s.lotId ? data.lots.find(l => l.id === s.lotId) : null; }
 function signed(n) { return (n > 0 ? '+' : '') + eur(n); }
-function profitTotals(list) {
-  const withCost = list.filter(hasCost);
-  const t = { n: withCost.length, missing: list.length - withCost.length, sold: 0, cost: 0 };
-  for (const s of withCost) { t.sold += s.price; t.cost += s.cost; }
+// Bénéfice : ventes à l'unité (prix de vente - prix d'achat) + lots (ventes du lot - prix du lot)
+function profitTotals(sales, lots) {
+  const t = { n: 0, missing: 0, sold: 0, cost: 0 };
+  for (const s of sales) {
+    if (lotOf(s)) { t.n++; t.sold += s.price; }
+    else if (hasCost(s)) { t.n++; t.sold += s.price; t.cost += s.cost; }
+    else t.missing++;
+  }
+  for (const l of lots) t.cost += l.cost;
   t.profit = t.sold - t.cost;
   return t;
 }
+function rowLabel(k, mode) {
+  const l = groupLabel(k, mode);
+  return typeof l === 'string' ? l : `${l.main}<span class="sub">${l.sub}</span>`;
+}
 function renderProfit() {
-  const all = data.perso;
-  const g = profitTotals(all);
+  const all = data.perso, lots = data.lots;
+  const g = profitTotals(all, lots);
   const marge = g.sold ? Math.round(g.profit / g.sold * 100) : 0;
   $('#profitSummary').innerHTML =
     `<div><b class="${g.profit < 0 ? 'neg' : 'ok'}">${signed(g.profit)}</b><span>bénéfice total</span></div>` +
     `<div><b>${eur(g.cost)}</b><span>dépensé (achats)</span></div>` +
     `<div><b>${marge} %</b><span>marge</span></div>`;
-  $('#profitNote').textContent = g.missing
-    ? `${g.missing} vente${g.missing > 1 ? 's' : ''} sans prix d'achat ${g.missing > 1 ? 'ne sont' : "n'est"} pas comptée${g.missing > 1 ? 's' : ''} dans le bénéfice. Touche une vente pour ajouter son prix d'achat.`
-    : "Bénéfice = prix de vente − prix d'achat. Les ventes sont classées selon la date d'achat.";
+  $('#profitNote').textContent = (g.missing
+    ? `${g.missing} vente${g.missing > 1 ? 's' : ''} sans prix d'achat ni lot ${g.missing > 1 ? 'ne sont' : "n'est"} pas comptée${g.missing > 1 ? 's' : ''}. `
+    : '') + "Bénéfice = ventes − achats. Un lot est payé une fois : son prix est déduit de l'ensemble des articles vendus qui en font partie.";
   const box = $('#profit');
-  if (!g.n) { box.innerHTML = `<div class="empty">Aucune vente avec un prix d'achat pour l'instant.<br>Ajoute le prix d'achat dans tes ventes pour voir ton bénéfice.</div>`; return; }
+  if (!g.n && !lots.length) { box.innerHTML = `<div class="empty">Aucune vente avec un prix d'achat ou un lot pour l'instant.<br>Touche une vente pour indiquer ce qu'elle t'a coûté.</div>`; return; }
+  if (profitMode === 'lots') {
+    if (!lots.length) { box.innerHTML = `<div class="empty">Aucun lot pour l'instant.<br>Quand tu ajoutes une vente, choisis « Nouveau lot » dans « Acheté dans un lot ? ».</div>`; return; }
+    const rows = [...lots].sort((a, b) => b.date.localeCompare(a.date)).map(l => {
+      const sales = all.filter(s => s.lotId === l.id);
+      const sold = sales.reduce((a, s) => a + s.price, 0), pr = sold - l.cost;
+      return `<tr class="click" data-lot="${l.id}"><td>${esc(l.name)}<span class="sub">${fmtDate(l.date)} · ${sales.length} vendu${sales.length > 1 ? 's' : ''}</span></td>
+        <td>${eur(l.cost)}</td><td>${eur(sold)}</td>
+        <td class="${pr < 0 ? 'neg' : 'ok'}"><b>${signed(pr)}</b>${pr >= 0 ? '<span class="sub">rentabilisé ✓</span>' : ''}</td></tr>`;
+    }).join('');
+    box.innerHTML = `<table><thead><tr><th>Lot</th><th>Payé</th><th>Vendu</th><th>Bénéfice</th></tr></thead><tbody>${rows}</tbody></table>
+      <p class="note">Touche un lot pour le modifier ou le supprimer.</p>`;
+    return;
+  }
   if (profitMode === 'items') {
-    const items = all.filter(hasCost).sort((a, b) => (b.price - b.cost) - (a.price - a.cost));
+    const items = all.filter(s => !lotOf(s) && hasCost(s)).sort((a, b) => (b.price - b.cost) - (a.price - a.cost));
+    if (!items.length) { box.innerHTML = `<div class="empty">Aucun article avec un prix d'achat à l'unité.<br>Les articles achetés en lot sont dans « Par lot ».</div>`; return; }
     box.innerHTML = `<table><thead><tr><th>Article</th><th>Acheté</th><th>Vendu</th><th>Bénéfice</th></tr></thead><tbody>` +
       items.map(s => `<tr><td>${esc(s.name)}<span class="sub">${fmtDate(s.shipDate)}</span></td><td>${eur(s.cost)}</td><td>${eur(s.price)}</td>
         <td class="${s.price - s.cost < 0 ? 'neg' : 'ok'}"><b>${signed(s.price - s.cost)}</b></td></tr>`).join('') +
-      `</tbody></table>`;
+      `</tbody></table><p class="note">Les articles achetés en lot sont dans « Par lot ».</p>`;
     return;
   }
-  const groups = {};
-  for (const s of all) if (s.shipDate && hasCost(s)) (groups[groupKey(s, profitMode)] ||= []).push(s);
-  const keys = Object.keys(groups).sort().reverse();
-  box.innerHTML = `<table><thead><tr><th>${profitMode === 'week' ? 'Semaine' : 'Mois'}</th><th>Ventes</th><th>Acheté</th><th>Vendu</th><th>Bénéfice</th></tr></thead><tbody>` +
+  const gs = {}, gl = {};
+  for (const s of all) if (s.shipDate && (lotOf(s) || hasCost(s))) (gs[groupKey(s, profitMode)] ||= []).push(s);
+  for (const l of lots) (gl[groupKey({ shipDate: l.date }, profitMode)] ||= []).push(l);
+  const keys = [...new Set([...Object.keys(gs), ...Object.keys(gl)])].sort().reverse();
+  box.innerHTML = `<table><thead><tr><th>${profitMode === 'week' ? 'Semaine' : 'Mois'}</th><th>Ventes</th><th>Achats</th><th>Vendu</th><th>Bénéfice</th></tr></thead><tbody>` +
     keys.map(k => {
-      const t = profitTotals(groups[k]); const l = groupLabel(k, profitMode);
-      const label = typeof l === 'string' ? l : `${l.main}<span class="sub">${l.sub}</span>`;
-      return `<tr><td>${label}</td><td>${t.n}</td><td>${eur(t.cost)}</td><td>${eur(t.sold)}</td>
+      const t = profitTotals(gs[k] || [], gl[k] || []);
+      return `<tr><td>${rowLabel(k, profitMode)}</td><td>${t.n}</td><td>${eur(t.cost)}</td><td>${eur(t.sold)}</td>
         <td class="${t.profit < 0 ? 'neg' : 'ok'}"><b>${signed(t.profit)}</b></td></tr>`;
     }).join('') +
-    `<tr><td><b>Total</b></td><td><b>${g.n}</b></td><td><b>${eur(g.cost)}</b></td><td><b>${eur(g.sold)}</b></td><td class="${g.profit < 0 ? 'neg' : 'ok'}"><b>${signed(g.profit)}</b></td></tr></tbody></table>`;
+    `<tr><td><b>Total</b></td><td><b>${g.n}</b></td><td><b>${eur(g.cost)}</b></td><td><b>${eur(g.sold)}</b></td><td class="${g.profit < 0 ? 'neg' : 'ok'}"><b>${signed(g.profit)}</b></td></tr></tbody></table>
+    <p class="note">Le prix d'un lot compte dans la période où tu l'as acheté, ses articles dans la période où ils se vendent.</p>`;
 }
+
+// ---------- Lots ----------
+const lotDlg = $('#lotDlg'), lotForm = $('#lotForm');
+let editingLot = null;
+$('#profit').addEventListener('click', e => {
+  const tr = e.target.closest('[data-lot]'); if (!tr) return;
+  editingLot = data.lots.find(l => l.id === tr.dataset.lot);
+  lotForm.name.value = editingLot.name; lotForm.cost.value = editingLot.cost; lotForm.date.value = editingLot.date;
+  lotDlg.showModal();
+});
+$('#lotCancelBtn').onclick = () => lotDlg.close();
+lotForm.addEventListener('submit', e => {
+  e.preventDefault();
+  const cost = parseFloat(String(lotForm.cost.value).replace(',', '.'));
+  if (!lotForm.name.value.trim() || isNaN(cost)) return;
+  Object.assign(editingLot, { name: lotForm.name.value.trim(), cost, date: lotForm.date.value || editingLot.date });
+  save(); lotDlg.close(); render(); toast('Lot modifié');
+});
+$('#lotDelBtn').onclick = () => {
+  const n = data.perso.filter(s => s.lotId === editingLot.id).length;
+  if (!confirm(`Supprimer le lot « ${editingLot.name} » ?${n ? ` Les ${n} vente${n > 1 ? 's' : ''} restent, mais sans lot.` : ''}`)) return;
+  data.perso.forEach(s => { if (s.lotId === editingLot.id) s.lotId = null; });
+  data.lots = data.lots.filter(l => l.id !== editingLot.id);
+  save(); lotDlg.close(); render(); toast('Lot supprimé');
+};
+function fillLotSelect(selected) {
+  const opts = [`<option value="">Non, prix à l'unité</option>`]
+    .concat([...data.lots].sort((a, b) => b.date.localeCompare(a.date)).map(l => `<option value="${l.id}">📦 ${esc(l.name)} (${eur(l.cost)})</option>`))
+    .concat([`<option value="__new">➕ Nouveau lot…</option>`]);
+  form.lot.innerHTML = opts.join('');
+  form.lot.value = selected || '';
+  syncLotFields();
+}
+function syncLotFields() {
+  const v = form.lot.value, perso = space === 'perso';
+  $('#lotField').classList.toggle('hidden', !perso);
+  $('#newLotBox').classList.toggle('hidden', !perso || v !== '__new');
+  $('#costField').classList.toggle('hidden', !perso || v !== '');
+}
+
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
 // Cases à cocher directement dans la liste
@@ -459,7 +564,8 @@ function openForm(id) {
   form.name.value = s ? s.name : '';
   form.price.value = s ? s.price : '';
   form.cost.value = s && hasCost(s) ? s.cost : '';
-  $('#costField').classList.toggle('hidden', space !== 'perso');
+  form.newLotName.value = ''; form.newLotCost.value = '';
+  fillLotSelect(s && lotOf(s) ? s.lotId : '');
   form.shipDate.value = s ? s.shipDate : todayISO();
   form.received.checked = !!(s && s.received);
   form.transferred.checked = !!(s && s.transferred);
@@ -468,12 +574,20 @@ function openForm(id) {
   dlg.showModal();
   if (!s) setTimeout(() => form.name.focus(), 50);
 }
+form.lot.addEventListener('change', syncLotFields);
 form.addEventListener('submit', e => {
   e.preventDefault();
   const price = parseFloat(String(form.price.value).replace(',', '.'));
   if (!form.name.value.trim() || isNaN(price)) return;
   const costRaw = String(form.cost.value).trim();
   const cost = space === 'perso' && costRaw !== '' && !isNaN(parseFloat(costRaw.replace(',', '.'))) ? parseFloat(costRaw.replace(',', '.')) : null;
+  let lotId = space === 'perso' ? form.lot.value || null : null;
+  if (lotId === '__new') {
+    const lc = parseFloat(String(form.newLotCost.value).replace(',', '.'));
+    if (!form.newLotName.value.trim() || isNaN(lc)) { toast('Indique le nom et le prix du lot'); return; }
+    const lot = { id: uid(), name: form.newLotName.value.trim(), cost: lc, date: form.shipDate.value || todayISO() };
+    data.lots.push(lot); lotId = lot.id;
+  }
   const received = form.received.checked || form.transferred.checked;
   const transferred = form.transferred.checked;
   if (editingId) {
@@ -482,10 +596,10 @@ form.addEventListener('submit', e => {
     if (!received) s.receivedAt = null;
     if (transferred && !s.transferred) s.transferredAt = todayISO();
     if (!transferred) s.transferredAt = null;
-    Object.assign(s, { name: form.name.value.trim(), price, cost: space === 'perso' ? cost : s.cost, shipDate: form.shipDate.value, received, transferred });
+    Object.assign(s, { name: form.name.value.trim(), price, cost: space === 'perso' ? (lotId ? null : cost) : s.cost, lotId: space === 'perso' ? lotId : s.lotId, shipDate: form.shipDate.value, received, transferred });
     toast('Vente modifiée');
   } else {
-    data[space].push({ id: uid(), created: Date.now(), name: form.name.value.trim(), price, cost, shipDate: form.shipDate.value,
+    data[space].push({ id: uid(), created: Date.now(), name: form.name.value.trim(), price, cost: lotId ? null : cost, lotId, shipDate: form.shipDate.value,
       received, receivedAt: received ? todayISO() : null, transferred, transferredAt: transferred ? todayISO() : null });
     toast('Vente ajoutée');
   }
@@ -515,7 +629,7 @@ $('#importFile').onchange = async e => {
     const d = parsed.data || parsed;
     if (!Array.isArray(d.perso) || !Array.isArray(d.p3d)) throw new Error();
     if (!confirm(`Restaurer ${d.perso.length + d.p3d.length} ventes ? Les ventes actuelles de cet appareil seront remplacées.`)) return;
-    data = { perso: d.perso, p3d: d.p3d }; save(); renderHome(); toast('Données restaurées');
+    data = { perso: d.perso, p3d: d.p3d, lots: Array.isArray(d.lots) ? d.lots : [] }; save(); renderHome(); toast('Données restaurées');
   } catch (err) { toast('⚠️ Fichier non reconnu'); }
 };
 

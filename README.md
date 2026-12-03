@@ -5,7 +5,7 @@ Petite app web (mobile) pour suivre les ventes de deux comptes Vinted :
 
 - Ajout d'une vente : nom, prix, date d'achat, cases « reçu sur Vinted » et « argent viré ».
 - Récapitulatifs par semaine et par mois.
-- Achat / revente : prix d'achat facultatif et onglet « Bénéfice » (par semaine, mois ou article).
+- Achat / revente : prix d'achat facultatif ou lots (ex. un sac de vêtements acheté 5 €) et onglet « Bénéfice » (par semaine, mois ou article).
 - Données enregistrées dans le navigateur du téléphone (pas de serveur). Bouton « Sauvegarder » pour exporter un fichier de secours.
 
 En ligne via GitHub Pages : https://pixelcatchoff-rgb.github.io/suivi-ventes-vinted/
