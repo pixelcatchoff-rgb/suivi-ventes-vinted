@@ -87,7 +87,9 @@ th:first-child,td:first-child{text-align:left}
 th{font-size:.75rem;color:var(--muted);font-weight:600;text-transform:uppercase}
 tr:last-child td{border-bottom:0}
 td .sub{display:block;color:var(--muted);font-size:.75rem}
-.warn{color:var(--warn)} .ok{color:var(--ok)}
+.warn{color:var(--warn)} .ok{color:var(--ok)} .neg{color:var(--danger)}
+.sale .profit{font-size:.85rem;margin-top:2px;color:var(--muted)}
+.sale .profit b{color:var(--ok)} .sale .profit b.neg{color:var(--danger)}
 
 /* Bouton + */
 .fab{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;border:0;
@@ -143,6 +145,7 @@ label.f input::-webkit-date-and-time-value{text-align:left}
     <div class="tabs">
       <button data-tab="list" class="on">Ventes</button>
       <button data-tab="recap">Récapitulatif</button>
+      <button data-tab="profit" id="profitTabBtn">Bénéfice</button>
     </div>
 
     <div id="tab-list">
@@ -165,6 +168,17 @@ label.f input::-webkit-date-and-time-value{text-align:left}
       <p class="note">Les ventes sont classées selon la date d'achat. « À virer » = argent reçu sur Vinted mais pas encore viré.</p>
     </div>
 
+    <div id="tab-profit" class="hidden">
+      <div class="summary" id="profitSummary"></div>
+      <div class="filters">
+        <button data-p="week" class="on">Par semaine</button>
+        <button data-p="month">Par mois</button>
+        <button data-p="items">Par article</button>
+      </div>
+      <div id="profit"></div>
+      <p class="note" id="profitNote"></p>
+    </div>
+
     <button class="fab" id="addBtn" aria-label="Ajouter une vente">+</button>
   </section>
 </div>
@@ -176,13 +190,16 @@ label.f input::-webkit-date-and-time-value{text-align:left}
       <input name="name" required autocomplete="off" placeholder="ex. Veste en jean Levi's">
     </label>
     <div class="row2">
+      <label class="f" id="costField">Prix d'achat (€)
+        <input name="cost" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0,00">
+      </label>
       <label class="f">Prix de vente (€)
         <input name="price" type="number" inputmode="decimal" step="0.01" min="0" required placeholder="0,00">
       </label>
-      <label class="f">Date d'achat
-        <input name="shipDate" type="date" required>
-      </label>
     </div>
+    <label class="f">Date d'achat
+      <input name="shipDate" type="date" required>
+    </label>
     <div class="checks" style="display:flex;gap:8px">
       <label class="chk"><input type="checkbox" name="received"> Argent reçu sur Vinted</label>
       <label class="chk"><input type="checkbox" name="transferred"> Argent viré</label>
@@ -221,13 +238,14 @@ function save() {
 }
 
 // ---------- Navigation ----------
-let space = null, tab = 'list', filter = 'all', recapMode = 'week', editingId = null;
+let space = null, tab = 'list', filter = 'all', recapMode = 'week', profitMode = 'week', editingId = null;
 
 function go(target) {
   space = target;
   if (space) {
     document.body.classList.toggle('p3d', space === 'p3d');
     $('#spaceTitle').textContent = SPACES[space].title;
+    $('#profitTabBtn').classList.toggle('hidden', space !== 'perso');
     $('#home').classList.add('hidden'); $('#space').classList.remove('hidden');
     setTab('list');
   } else {
@@ -242,6 +260,8 @@ function setTab(t) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   $('#tab-list').classList.toggle('hidden', t !== 'list');
   $('#tab-recap').classList.toggle('hidden', t !== 'recap');
+  $('#tab-profit').classList.toggle('hidden', t !== 'profit');
+  $('#addBtn').classList.toggle('hidden', t === 'profit');
   render();
 }
 document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { location.hash = b.dataset.open; });
@@ -251,6 +271,11 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => setTab(
 document.querySelectorAll('#filters button').forEach(b => b.onclick = () => {
   filter = b.dataset.f;
   document.querySelectorAll('#filters button').forEach(x => x.classList.toggle('on', x === b));
+  render();
+});
+document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
+  profitMode = b.dataset.p;
+  document.querySelectorAll('[data-p]').forEach(x => x.classList.toggle('on', x === b));
   render();
 });
 document.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
@@ -315,6 +340,7 @@ function renderHome() {
 function render() {
   if (!space) return renderHome();
   const all = data[space];
+  if (tab === 'profit') return renderProfit();
   if (tab === 'list') {
     const t = totals(all);
     $('#summary').innerHTML =
@@ -336,7 +362,8 @@ function render() {
           <div class="name">${esc(s.name)}</div>
           <div class="price">${eur(s.price)}</div>
         </div>
-        <div class="date">🛒 Acheté le ${fmtDate(s.shipDate)}</div>
+        <div class="date">🛒 Date d'achat : ${fmtDate(s.shipDate)}</div>
+        ${space === 'perso' && hasCost(s) ? `<div class="profit">Acheté ${eur(s.cost)} · Bénéfice <b class="${s.price - s.cost < 0 ? 'neg' : ''}">${signed(s.price - s.cost)}</b></div>` : ''}
         <div class="checks">
           <label class="chk ${s.received ? 'done' : ''}"><input type="checkbox" data-k="received" ${s.received ? 'checked' : ''}>
             <span>Reçu sur Vinted${s.receivedAt ? `<small>le ${fmtDate(s.receivedAt)}</small>` : ''}</span></label>
@@ -362,6 +389,48 @@ function render() {
       <tr><td><b>Total</b></td><td><b>${g.n}</b></td><td><b>${eur(g.total)}</b></td><td><b>${eur(g.received)}</b></td><td><b>${eur(g.toTransfer)}</b></td></tr>
       </tbody></table>`;
   }
+}
+function hasCost(s) { return typeof s.cost === 'number' && !isNaN(s.cost); }
+function signed(n) { return (n > 0 ? '+' : '') + eur(n); }
+function profitTotals(list) {
+  const withCost = list.filter(hasCost);
+  const t = { n: withCost.length, missing: list.length - withCost.length, sold: 0, cost: 0 };
+  for (const s of withCost) { t.sold += s.price; t.cost += s.cost; }
+  t.profit = t.sold - t.cost;
+  return t;
+}
+function renderProfit() {
+  const all = data.perso;
+  const g = profitTotals(all);
+  const marge = g.sold ? Math.round(g.profit / g.sold * 100) : 0;
+  $('#profitSummary').innerHTML =
+    `<div><b class="${g.profit < 0 ? 'neg' : 'ok'}">${signed(g.profit)}</b><span>bénéfice total</span></div>` +
+    `<div><b>${eur(g.cost)}</b><span>dépensé (achats)</span></div>` +
+    `<div><b>${marge} %</b><span>marge</span></div>`;
+  $('#profitNote').textContent = g.missing
+    ? `${g.missing} vente${g.missing > 1 ? 's' : ''} sans prix d'achat ${g.missing > 1 ? 'ne sont' : "n'est"} pas comptée${g.missing > 1 ? 's' : ''} dans le bénéfice. Touche une vente pour ajouter son prix d'achat.`
+    : "Bénéfice = prix de vente − prix d'achat. Les ventes sont classées selon la date d'achat.";
+  const box = $('#profit');
+  if (!g.n) { box.innerHTML = `<div class="empty">Aucune vente avec un prix d'achat pour l'instant.<br>Ajoute le prix d'achat dans tes ventes pour voir ton bénéfice.</div>`; return; }
+  if (profitMode === 'items') {
+    const items = all.filter(hasCost).sort((a, b) => (b.price - b.cost) - (a.price - a.cost));
+    box.innerHTML = `<table><thead><tr><th>Article</th><th>Acheté</th><th>Vendu</th><th>Bénéfice</th></tr></thead><tbody>` +
+      items.map(s => `<tr><td>${esc(s.name)}<span class="sub">${fmtDate(s.shipDate)}</span></td><td>${eur(s.cost)}</td><td>${eur(s.price)}</td>
+        <td class="${s.price - s.cost < 0 ? 'neg' : 'ok'}"><b>${signed(s.price - s.cost)}</b></td></tr>`).join('') +
+      `</tbody></table>`;
+    return;
+  }
+  const groups = {};
+  for (const s of all) if (s.shipDate && hasCost(s)) (groups[groupKey(s, profitMode)] ||= []).push(s);
+  const keys = Object.keys(groups).sort().reverse();
+  box.innerHTML = `<table><thead><tr><th>${profitMode === 'week' ? 'Semaine' : 'Mois'}</th><th>Ventes</th><th>Acheté</th><th>Vendu</th><th>Bénéfice</th></tr></thead><tbody>` +
+    keys.map(k => {
+      const t = profitTotals(groups[k]); const l = groupLabel(k, profitMode);
+      const label = typeof l === 'string' ? l : `${l.main}<span class="sub">${l.sub}</span>`;
+      return `<tr><td>${label}</td><td>${t.n}</td><td>${eur(t.cost)}</td><td>${eur(t.sold)}</td>
+        <td class="${t.profit < 0 ? 'neg' : 'ok'}"><b>${signed(t.profit)}</b></td></tr>`;
+    }).join('') +
+    `<tr><td><b>Total</b></td><td><b>${g.n}</b></td><td><b>${eur(g.cost)}</b></td><td><b>${eur(g.sold)}</b></td><td class="${g.profit < 0 ? 'neg' : 'ok'}"><b>${signed(g.profit)}</b></td></tr></tbody></table>`;
 }
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
@@ -389,6 +458,8 @@ function openForm(id) {
   $('#dlgTitle').textContent = s ? 'Modifier la vente' : 'Nouvelle vente';
   form.name.value = s ? s.name : '';
   form.price.value = s ? s.price : '';
+  form.cost.value = s && hasCost(s) ? s.cost : '';
+  $('#costField').classList.toggle('hidden', space !== 'perso');
   form.shipDate.value = s ? s.shipDate : todayISO();
   form.received.checked = !!(s && s.received);
   form.transferred.checked = !!(s && s.transferred);
@@ -401,6 +472,8 @@ form.addEventListener('submit', e => {
   e.preventDefault();
   const price = parseFloat(String(form.price.value).replace(',', '.'));
   if (!form.name.value.trim() || isNaN(price)) return;
+  const costRaw = String(form.cost.value).trim();
+  const cost = space === 'perso' && costRaw !== '' && !isNaN(parseFloat(costRaw.replace(',', '.'))) ? parseFloat(costRaw.replace(',', '.')) : null;
   const received = form.received.checked || form.transferred.checked;
   const transferred = form.transferred.checked;
   if (editingId) {
@@ -409,10 +482,10 @@ form.addEventListener('submit', e => {
     if (!received) s.receivedAt = null;
     if (transferred && !s.transferred) s.transferredAt = todayISO();
     if (!transferred) s.transferredAt = null;
-    Object.assign(s, { name: form.name.value.trim(), price, shipDate: form.shipDate.value, received, transferred });
+    Object.assign(s, { name: form.name.value.trim(), price, cost: space === 'perso' ? cost : s.cost, shipDate: form.shipDate.value, received, transferred });
     toast('Vente modifiée');
   } else {
-    data[space].push({ id: uid(), created: Date.now(), name: form.name.value.trim(), price, shipDate: form.shipDate.value,
+    data[space].push({ id: uid(), created: Date.now(), name: form.name.value.trim(), price, cost, shipDate: form.shipDate.value,
       received, receivedAt: received ? todayISO() : null, transferred, transferredAt: transferred ? todayISO() : null });
     toast('Vente ajoutée');
   }
