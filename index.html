@@ -160,7 +160,7 @@ label.f input{display:block;width:100%;margin-top:4px;padding:11px 12px;border:1
         <button data-r="month">Par mois</button>
       </div>
       <div id="recap"></div>
-      <p class="note">Les ventes sont classées selon la date d'envoi du colis. « À virer » = argent reçu sur Vinted mais pas encore viré.</p>
+      <p class="note">Les ventes sont classées selon la date d'achat. « À virer » = argent reçu sur Vinted mais pas encore viré.</p>
     </div>
 
     <button class="fab" id="addBtn" aria-label="Ajouter une vente">+</button>
@@ -177,7 +177,7 @@ label.f input{display:block;width:100%;margin-top:4px;padding:11px 12px;border:1
       <label class="f">Prix de vente (€)
         <input name="price" type="number" inputmode="decimal" step="0.01" min="0" required placeholder="0,00">
       </label>
-      <label class="f">Date d'envoi
+      <label class="f">Date d'achat
         <input name="shipDate" type="date" required>
       </label>
     </div>
@@ -334,7 +334,7 @@ function render() {
           <div class="name">${esc(s.name)}</div>
           <div class="price">${eur(s.price)}</div>
         </div>
-        <div class="date">📦 Envoyé le ${fmtDate(s.shipDate)}</div>
+        <div class="date">🛒 Acheté le ${fmtDate(s.shipDate)}</div>
         <div class="checks">
           <label class="chk ${s.received ? 'done' : ''}"><input type="checkbox" data-k="received" ${s.received ? 'checked' : ''}>
             <span>Reçu sur Vinted${s.receivedAt ? `<small>le ${fmtDate(s.receivedAt)}</small>` : ''}</span></label>
