@@ -168,7 +168,7 @@ label.f input::-webkit-date-and-time-value{text-align:left}
         <button data-r="month">Par mois</button>
       </div>
       <div id="recap"></div>
-      <p class="note">Les ventes sont classées selon la date d'achat. « À virer » = argent reçu sur Vinted mais pas encore viré.</p>
+      <p class="note">Les ventes sont classées selon la date de vente. « À virer » = argent reçu sur Vinted mais pas encore viré.</p>
     </div>
 
     <div id="tab-profit" class="hidden">
@@ -214,7 +214,7 @@ label.f input::-webkit-date-and-time-value{text-align:left}
         <input name="price" type="number" inputmode="decimal" step="0.01" min="0" required placeholder="0,00">
       </label>
     </div>
-    <label class="f">Date d'achat
+    <label class="f">Date de vente
       <input name="shipDate" type="date" required>
     </label>
     <div class="checks" style="display:flex;gap:8px">
@@ -401,7 +401,7 @@ function render() {
           <div class="name">${esc(s.name)}</div>
           <div class="price">${eur(s.price)}</div>
         </div>
-        <div class="date">🛒 Date d'achat : ${fmtDate(s.shipDate)}</div>
+        <div class="date">🏷️ Vendu le ${fmtDate(s.shipDate)}</div>
         ${space === 'perso' && lotOf(s) ? `<div class="profit">📦 Lot : ${esc(lotOf(s).name)} (${eur(lotOf(s).cost)})</div>` : ''}
         ${space === 'perso' && !lotOf(s) && hasCost(s) ? `<div class="profit">Acheté ${eur(s.cost)} · Bénéfice <b class="${s.price - s.cost < 0 ? 'neg' : ''}">${signed(s.price - s.cost)}</b></div>` : ''}
         <div class="checks">
