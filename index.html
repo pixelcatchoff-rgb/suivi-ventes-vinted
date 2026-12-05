@@ -109,6 +109,14 @@ tr.click{cursor:pointer}
 .fab{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;border:0;
   background:var(--accent);color:#fff;font-size:2rem;box-shadow:0 4px 12px #0004;cursor:pointer}
 @media (prefers-color-scheme: dark){ .fab{color:#0b0d10} }
+.fab.cap{right:92px;bottom:calc(26px + env(safe-area-inset-bottom));width:48px;height:48px;font-size:1.3rem;background:var(--card);color:var(--accent);border:2px solid var(--accent)}
+.sale .top{align-items:center}
+.thumb{width:48px;height:48px;border-radius:8px;object-fit:cover;flex:none;background:var(--line)}
+.forsale{display:inline-block;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:1px 8px;font-size:.78rem;font-weight:600}
+.capbox{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.capbox img{width:64px;height:64px;border-radius:10px;object-fit:cover}
+.capbox .st{flex:1;font-size:.85rem;color:var(--muted)}
+.capbox button{border:0;background:none;color:var(--muted);font-size:1.1rem;cursor:pointer}
 
 /* Formulaire */
 dialog{border:0;border-radius:18px;padding:0;width:min(520px,calc(100% - 24px));background:var(--card);color:var(--text)}
@@ -171,6 +179,7 @@ label.f input::-webkit-date-and-time-value{text-align:left}
         <button data-f="notReceived">Pas encore reçu</button>
         <button data-f="notTransferred">Reçu, pas viré</button>
         <button data-f="done">Terminées</button>
+        <button data-f="forSale">En vente</button>
       </div>
       <div id="list"></div>
     </div>
@@ -196,6 +205,8 @@ label.f input::-webkit-date-and-time-value{text-align:left}
       <p class="note" id="profitNote"></p>
     </div>
 
+    <button class="fab cap" id="capBtn" aria-label="Créer depuis une capture Vinted">📷</button>
+    <input type="file" id="capFile" accept="image/*" class="hidden">
     <button class="fab" id="addBtn" aria-label="Ajouter une vente">+</button>
   </section>
 </div>
@@ -203,6 +214,11 @@ label.f input::-webkit-date-and-time-value{text-align:left}
 <dialog id="dlg">
   <form method="dialog" id="saleForm">
     <h2 id="dlgTitle">Nouvelle vente</h2>
+    <div class="capbox hidden" id="capBox">
+      <img id="capImg" alt="">
+      <div class="st" id="capStatus"></div>
+      <button type="button" id="capRemove" aria-label="Retirer la photo">✕</button>
+    </div>
     <label class="f">Nom de l'article
       <input name="name" required autocomplete="off" placeholder="ex. Veste en jean Levi's">
     </label>
@@ -228,7 +244,8 @@ label.f input::-webkit-date-and-time-value{text-align:left}
       </label>
     </div>
     <label class="f">Date de vente
-      <input name="shipDate" type="date" required>
+      <input name="shipDate" type="date">
+      <small id="dateHint">Laisse vide si l'article est encore en vente.</small>
     </label>
     <div class="checks" style="display:flex;gap:8px">
       <label class="chk"><input type="checkbox" name="received"> Argent reçu sur Vinted</label>
@@ -314,6 +331,7 @@ function setTab(t) {
   $('#tab-recap').classList.toggle('hidden', t !== 'recap');
   $('#tab-profit').classList.toggle('hidden', t !== 'profit');
   $('#addBtn').classList.toggle('hidden', t === 'profit');
+  $('#capBtn').classList.toggle('hidden', t === 'profit');
   render();
 }
 document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { location.hash = b.dataset.open; });
@@ -338,6 +356,7 @@ document.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
 
 // ---------- Calculs ----------
 function totals(list) {
+  list = list.filter(s => s.shipDate);
   const t = { n: list.length, total: 0, received: 0, transferred: 0, pending: 0, toTransfer: 0 };
   for (const s of list) {
     t.total += s.price;
@@ -437,21 +456,23 @@ function render() {
       `<div><b>${eur(t.pending)}</b><span>pas encore reçu</span></div>` +
       `<div><b class="${t.toTransfer ? 'warn' : ''}">${eur(t.toTransfer)}</b><span>à virer</span></div>`;
     let list = sorted(all);
-    if (filter === 'notReceived') list = list.filter(s => !s.received);
+    if (filter === 'notReceived') list = list.filter(s => s.shipDate && !s.received);
+    if (filter === 'forSale') list = list.filter(s => !s.shipDate);
     if (filter === 'notTransferred') list = list.filter(s => s.received && !s.transferred);
     if (filter === 'done') list = list.filter(s => s.received && s.transferred);
     const box = $('#list');
     if (!list.length) {
-      box.innerHTML = `<div class="empty">${all.length ? 'Aucune vente pour ce filtre.' : 'Aucune vente pour l\'instant.<br>Appuie sur <b>+</b> pour ajouter ta première vente.'}</div>`;
+      box.innerHTML = `<div class="empty">${all.length ? 'Aucune vente pour ce filtre.' : 'Aucune vente pour l\'instant.<br>Appuie sur <b>+</b> pour ajouter une vente, ou sur <b>📷</b> pour créer un article depuis une capture d\'annonce Vinted.'}</div>`;
       return;
     }
     box.innerHTML = list.map(s => `
       <div class="sale" data-id="${s.id}">
         <div class="top" data-edit>
+          ${s.img ? `<img class="thumb" src="${s.img}" alt="">` : ''}
           <div class="name">${esc(s.name)}</div>
           <div class="price">${eur(s.price)}</div>
         </div>
-        <div class="date">🏷️ Vendu le ${fmtDate(s.shipDate)}</div>
+        <div class="date">${s.shipDate ? `🏷️ Vendu le ${fmtDate(s.shipDate)}` : '<span class="forsale">🕓 En vente</span>'}</div>
         ${space === 'perso' && lotOf(s) ? `<div class="profit">📦 Lot : ${esc(lotOf(s).name)} (${eur(lotOf(s).cost)})</div>` : ''}
         ${space === 'perso' && !lotOf(s) && hasCost(s) ? `<div class="profit">Acheté ${eur(s.cost)} · Bénéfice <b class="${s.price - s.cost < 0 ? 'neg' : ''}">${signed(s.price - s.cost)}</b></div>` : ''}
         <div class="checks">
@@ -500,7 +521,7 @@ function rowLabel(k, mode) {
   return typeof l === 'string' ? l : `${l.main}<span class="sub">${l.sub}</span>`;
 }
 function renderProfit() {
-  const all = data.perso, lots = data.lots;
+  const all = data.perso.filter(s => s.shipDate), lots = data.lots;
   const g = profitTotals(all, lots);
   const marge = g.sold ? Math.round(g.profit / g.sold * 100) : 0;
   $('#profitSummary').innerHTML =
@@ -607,16 +628,27 @@ $('#list').addEventListener('click', e => {
 const dlg = $('#dlg'), form = $('#saleForm');
 $('#addBtn').onclick = () => openForm(null);
 $('#cancelBtn').onclick = () => dlg.close();
-function openForm(id) {
+let formImg = null;
+function setFormImg(src, status) {
+  formImg = src || null;
+  $('#capBox').classList.toggle('hidden', !formImg && !status);
+  $('#capImg').classList.toggle('hidden', !formImg);
+  if (formImg) $('#capImg').src = formImg;
+  $('#capStatus').textContent = status || '';
+  $('#capRemove').classList.toggle('hidden', !formImg);
+}
+$('#capRemove').onclick = () => setFormImg(null);
+function openForm(id, opts = {}) {
   editingId = id;
   const s = id ? data[space].find(x => x.id === id) : null;
-  $('#dlgTitle').textContent = s ? 'Modifier la vente' : 'Nouvelle vente';
+  $('#dlgTitle').textContent = s ? 'Modifier' : opts.capture ? 'Nouvel article (capture)' : 'Nouvelle vente';
+  setFormImg(s && s.img, '');
   form.name.value = s ? s.name : '';
   form.price.value = s ? s.price : '';
   form.cost.value = s && hasCost(s) ? s.cost : '';
   form.newLotName.value = ''; form.newLotCost.value = '';
   fillLotSelect(s && lotOf(s) ? s.lotId : '');
-  form.shipDate.value = s ? s.shipDate : todayISO();
+  form.shipDate.value = s ? (s.shipDate || '') : opts.capture ? '' : todayISO();
   form.received.checked = !!(s && s.received);
   form.transferred.checked = !!(s && s.transferred);
   form.transferred.parentElement.lastChild.textContent = ' ' + SPACES[space].transferLabel;
@@ -625,6 +657,114 @@ function openForm(id) {
   if (!s) setTimeout(() => form.name.focus(), 50);
 }
 form.lot.addEventListener('change', syncLotFields);
+
+// ---------- Création depuis une capture d'annonce Vinted ----------
+const TESS = 'https://cdn.jsdelivr.net/npm/';
+let tessLoading = null;
+function loadTesseract() {
+  if (window.Tesseract) return Promise.resolve();
+  return tessLoading ||= new Promise((ok, ko) => {
+    const sc = document.createElement('script');
+    sc.src = TESS + 'tesseract.js@5.1.1/dist/tesseract.min.js';
+    sc.onload = ok; sc.onerror = () => { tessLoading = null; ko(new Error('script')); };
+    document.head.appendChild(sc);
+  });
+}
+function loadImage(file) {
+  return new Promise((ok, ko) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => ok(img); img.onerror = ko; img.src = url;
+  });
+}
+// Cherche le bas de la photo : la photo est « bruitée », la zone de texte en dessous est unie.
+function rowStats(img) {
+  const w = 60, h = Math.round(img.height * w / img.width);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, w, h);
+  const px = ctx.getImageData(0, 0, w, h).data, sd = [];
+  for (let y = 0; y < h; y++) {
+    let sum = 0, sq = 0;
+    for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, v = (px[i] + px[i + 1] + px[i + 2]) / 3; sum += v; sq += v * v; }
+    sd.push(Math.sqrt(Math.max(0, sq / w - (sum / w) ** 2)));
+  }
+  return { sd, k: h / img.height };
+}
+function photoBottom(img) {
+  const { sd, k } = rowStats(img), h = sd.length, run = Math.max(2, Math.round(h * 0.012));
+  for (let y = Math.round(h * 0.2); y < h - run; y++) {
+    let flat = true;
+    for (let r = 0; r < run; r++) if (sd[y + r] > 10) { flat = false; break; }
+    if (flat) return y / k;
+  }
+  return img.height * 0.5;
+}
+// Prépare la zone de texte sous la photo pour la lecture : gris, texte foncé sur fond clair.
+function textCrop(img, top) {
+  const h = Math.round(Math.min(img.height - top, img.height * 0.35)), w = img.width;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d'); ctx.drawImage(img, 0, top, w, h, 0, 0, w, h);
+  const d = ctx.getImageData(0, 0, w, h), px = d.data;
+  let mean = 0; for (let i = 0; i < px.length; i += 4) mean += (px[i] + px[i + 1] + px[i + 2]) / 3;
+  const inv = mean / (px.length / 4) < 128;
+  for (let i = 0; i < px.length; i += 4) { let v = (px[i] + px[i + 1] + px[i + 2]) / 3; if (inv) v = 255 - v; px[i] = px[i + 1] = px[i + 2] = v; }
+  ctx.putImageData(d, 0, 0);
+  return c;
+}
+function makeThumb(img, bottom) {
+  const top = img.height * 0.06, ph = Math.max(10, bottom - top), side = Math.min(img.width, ph);
+  const sx = (img.width - side) / 2, sy = top + (ph - side) / 2;
+  const c = document.createElement('canvas'); c.width = c.height = 120;
+  c.getContext('2d').drawImage(img, sx, sy, side, side, 0, 0, 120, 120);
+  let q = 0.6, url = c.toDataURL('image/jpeg', q);
+  while (url.length > 12000 && q > 0.25) { q -= 0.1; url = c.toDataURL('image/jpeg', q); }
+  return url;
+}
+const PRICE_RE = /(\d{1,5}(?:[.\s]\d{3})*[,.]\d{2})\s*€/;
+function parseListing(lines) {
+  // lignes : [{text, y0}] dans l'ordre de l'écran
+  const clean = t => t.replace(/\s+/g, ' ').trim();
+  let pi = lines.findIndex(l => PRICE_RE.test(l.text) && !/frais|inclus|protection/i.test(l.text));
+  if (pi < 0) pi = lines.findIndex(l => PRICE_RE.test(l.text));
+  let price = null, name = '', nameY = null;
+  if (pi >= 0) {
+    price = parseFloat(lines[pi].text.match(PRICE_RE)[1].replace(/[.\s](?=\d{3})/g, '').replace(',', '.'));
+    for (let j = pi - 1; j >= Math.max(0, pi - 4); j--) {
+      const t = clean(lines[j].text);
+      if (t.length < 3) continue;
+      if (/état|neuf|satisfaisant|\b(EU|FR|UK|US)\s?\d|\btaille\b|\b(XS|S|M|L|XL|XXL)\b\s*·|·/i.test(t)) continue;
+      name = t.replace(/^[^\p{L}\d]+/u, ''); nameY = lines[j].y0; break;
+    }
+  }
+  return { name, price, nameY };
+}
+$('#capBtn').onclick = () => $('#capFile').click();
+$('#capFile').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  openForm(null, { capture: true });
+  let img;
+  try { img = await loadImage(file); } catch (err) { setFormImg(null, "⚠️ Image illisible. Remplis les champs à la main."); return; }
+  const bottom = photoBottom(img);
+  setFormImg(makeThumb(img, bottom), '🔎 Lecture de la capture… (quelques secondes)');
+  try {
+    await loadTesseract();
+    const worker = await Tesseract.createWorker('fra', 1, {
+      workerPath: TESS + 'tesseract.js@5.1.1/dist/worker.min.js',
+      corePath: TESS + 'tesseract.js-core@5.1.1',
+      langPath: TESS + '@tesseract.js-data/fra/4.0.0_best_int',
+    });
+    const { data: r } = await worker.recognize(textCrop(img, bottom));
+    await worker.terminate();
+    const lines = (r.lines || []).map(l => ({ text: l.text, y0: l.bbox.y0 }));
+    const res = parseListing(lines);
+    if (!dlg.open) return;
+    if (res.name && !form.name.value) form.name.value = res.name;
+    if (res.price != null && !form.price.value) form.price.value = res.price.toFixed(2);
+    setFormImg(formImg, res.name && res.price != null ? '✅ Vérifie le nom et le prix, puis Enregistrer.' : "⚠️ Je n'ai pas tout lu. Complète les champs vides.");
+  } catch (err) {
+    setFormImg(formImg, "⚠️ Lecture impossible (connexion ?). Remplis le nom et le prix à la main.");
+  }
+};
 form.addEventListener('submit', e => {
   e.preventDefault();
   const price = parseFloat(String(form.price.value).replace(',', '.'));
@@ -646,12 +786,12 @@ form.addEventListener('submit', e => {
     if (!received) s.receivedAt = null;
     if (transferred && !s.transferred) s.transferredAt = todayISO();
     if (!transferred) s.transferredAt = null;
-    Object.assign(s, { name: form.name.value.trim(), price, cost: space === 'perso' ? (lotId ? null : cost) : s.cost, lotId: space === 'perso' ? lotId : s.lotId, shipDate: form.shipDate.value, received, transferred });
+    Object.assign(s, { name: form.name.value.trim(), price, cost: space === 'perso' ? (lotId ? null : cost) : s.cost, lotId: space === 'perso' ? lotId : s.lotId, shipDate: form.shipDate.value, img: formImg, received, transferred });
     toast('Vente modifiée');
   } else {
-    data[space].push({ id: uid(), created: Date.now(), name: form.name.value.trim(), price, cost: lotId ? null : cost, lotId, shipDate: form.shipDate.value,
+    data[space].push({ id: uid(), created: Date.now(), name: form.name.value.trim(), price, cost: lotId ? null : cost, lotId, shipDate: form.shipDate.value, img: formImg,
       received, receivedAt: received ? todayISO() : null, transferred, transferredAt: transferred ? todayISO() : null });
-    toast('Vente ajoutée');
+    toast(form.shipDate.value ? 'Vente ajoutée' : 'Article ajouté (en vente)');
   }
   save(); dlg.close(); render();
 });
