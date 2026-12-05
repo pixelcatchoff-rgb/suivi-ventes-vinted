@@ -127,6 +127,9 @@ tr.click{cursor:pointer}
 .brow .pr small{color:var(--muted);font-size:.78rem}
 .brow .x{border:0;background:none;color:var(--muted);font-size:1.1rem;cursor:pointer;flex:none}
 #batchList{max-height:60vh;overflow-y:auto}
+.soldbtn{display:block;width:100%;margin-top:10px;border:0;border-radius:10px;padding:11px;background:var(--accent);color:#fff;font-weight:700;font-size:1rem;cursor:pointer}
+@media (prefers-color-scheme: dark){ .soldbtn{color:#0b0d10} }
+#soldDlg form{padding:18px}
 .capbox button{border:0;background:none;color:var(--muted);font-size:1.1rem;cursor:pointer}
 
 /* Formulaire */
@@ -301,6 +304,26 @@ label.f input::-webkit-date-and-time-value{text-align:left}
       <span class="grow"></span>
       <button type="button" class="btn" id="batchCancel">Annuler</button>
       <button type="submit" class="btn primary" id="batchOk">Tout ajouter</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="soldDlg">
+  <form method="dialog" id="soldForm">
+    <h2>Article vendu 🎉</h2>
+    <p class="note" id="soldName" style="margin-top:0"></p>
+    <div class="row2">
+      <label class="f">Prix de vente (€)
+        <input name="price" type="number" inputmode="decimal" step="0.01" min="0" required>
+      </label>
+      <label class="f">Date de vente
+        <input name="date" type="date" required>
+      </label>
+    </div>
+    <p class="note" style="margin-top:0">Modifie le prix si l'acheteur a négocié.</p>
+    <div class="actions">
+      <span class="grow"></span>
+      <button type="button" class="btn" id="soldCancel">Annuler</button>
+      <button type="submit" class="btn primary">Valider la vente</button>
     </div>
   </form>
 </dialog>
@@ -498,12 +521,12 @@ function render() {
         <div class="date">${s.shipDate ? `🏷️ Vendu le ${fmtDate(s.shipDate)}` : '<span class="forsale">🕓 En vente</span>'}</div>
         ${space === 'perso' && lotOf(s) ? `<div class="profit">📦 Lot : ${esc(lotOf(s).name)} (${eur(lotOf(s).cost)})</div>` : ''}
         ${space === 'perso' && !lotOf(s) && hasCost(s) ? `<div class="profit">Acheté ${eur(s.cost)} · Bénéfice <b class="${s.price - s.cost < 0 ? 'neg' : ''}">${signed(s.price - s.cost)}</b></div>` : ''}
-        <div class="checks">
+        ${!s.shipDate ? `<button type="button" class="soldbtn" data-sold>✅ Vendu</button>` : `<div class="checks">
           <label class="chk ${s.received ? 'done' : ''}"><input type="checkbox" data-k="received" ${s.received ? 'checked' : ''}>
             <span>Reçu sur Vinted${s.receivedAt ? `<small>le ${fmtDate(s.receivedAt)}</small>` : ''}</span></label>
           <label class="chk ${s.transferred ? 'done' : ''}"><input type="checkbox" data-k="transferred" ${s.transferred ? 'checked' : ''}>
             <span>${SPACES[space].transferLabel}${s.transferredAt ? `<small>le ${fmtDate(s.transferredAt)}</small>` : ''}</span></label>
-        </div>
+        </div>`}
       </div>`).join('');
   } else {
     const groups = {};
@@ -643,7 +666,24 @@ $('#list').addEventListener('change', e => {
   if (k === 'received' && !s.received && s.transferred) { s.transferred = false; s.transferredAt = null; }
   save(); render();
 });
+const soldDlg = $('#soldDlg'), soldForm = $('#soldForm');
+let soldId = null;
+$('#soldCancel').onclick = () => soldDlg.close();
+soldForm.addEventListener('submit', e => {
+  e.preventDefault();
+  const price = parseFloat(String(soldForm.price.value).replace(',', '.'));
+  if (isNaN(price) || !soldForm.date.value) return;
+  const s = data[space].find(x => x.id === soldId); if (!s) return soldDlg.close();
+  s.price = price; s.shipDate = soldForm.date.value;
+  save(); soldDlg.close(); render(); toast('Vente enregistrée 🎉');
+});
 $('#list').addEventListener('click', e => {
+  if (e.target.closest('[data-sold]')) {
+    const s = data[space].find(x => x.id === e.target.closest('.sale').dataset.id);
+    soldId = s.id; $('#soldName').textContent = s.name;
+    soldForm.price.value = s.price; soldForm.date.value = todayISO();
+    soldDlg.showModal(); return;
+  }
   if (e.target.closest('[data-edit]')) openForm(e.target.closest('.sale').dataset.id);
 });
 
