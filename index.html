@@ -42,6 +42,18 @@ header h1{font-size:1.3rem;margin:0;flex:1}
 .choice .s{color:var(--muted);font-size:.9rem;margin-top:4px}
 .choice .stats{display:flex;gap:16px;margin-top:12px;font-size:.9rem;flex-wrap:wrap}
 .choice .stats b{display:block;font-size:1.1rem}
+.dash{background:var(--card);border-radius:18px;padding:18px 20px;box-shadow:0 1px 3px #0002;margin-bottom:6px}
+.dash .lbl{color:var(--muted);font-size:.9rem}
+.dash .big{font-size:2.3rem;font-weight:800;line-height:1.15;margin:4px 0 2px;color:var(--ok)}
+.dash .big.neg{color:var(--danger)}
+.dash .cmp{font-size:.88rem;color:var(--muted)}
+.dash .cmp b.up{color:var(--ok)} .dash .cmp b.down{color:var(--danger)}
+.dash .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.dash .tiles div{background:var(--bg);border-radius:12px;padding:10px 8px;text-align:center}
+.dash .tiles b{display:block;font-size:1.02rem}
+.dash .tiles b.neg{color:var(--danger)}
+.dash .tiles span{font-size:.75rem;color:var(--muted)}
+.dash .hint{font-size:.75rem;color:var(--muted);margin-top:10px}
 .home-foot{margin-top:24px;display:flex;gap:10px;flex-wrap:wrap}
 .btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 14px;cursor:pointer}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
@@ -131,6 +143,7 @@ label.f input::-webkit-date-and-time-value{text-align:left}
       <div class="s">Compte Vinted 3D · virement vers le compte commun</div>
       <div class="stats" id="stats-p3d"></div>
     </button>
+    <div class="dash" id="dash"></div>
     <div class="home-foot">
       <button class="btn" id="exportBtn">💾 Sauvegarder (export)</button>
       <button class="btn" id="importBtn">📂 Restaurer (import)</button>
@@ -374,6 +387,43 @@ function renderHome() {
       `<span><b>${eur(t.pending)}</b>pas encore reçu</span>` +
       `<span><b class="${t.toTransfer ? 'warn' : ''}">${eur(t.toTransfer)}</b>à virer</span>`;
   }
+  renderDash();
+}
+
+function monthProfit(monthKey) {
+  const inMonth = d => d && d.startsWith(monthKey);
+  const perso = profitTotals(data.perso.filter(s => inMonth(s.shipDate)), data.lots.filter(l => inMonth(l.date)));
+  const p3dSales = data.p3d.filter(s => inMonth(s.shipDate));
+  const p3d = p3dSales.reduce((a, s) => a + s.price, 0);
+  const count = data.perso.filter(s => inMonth(s.shipDate)).length + p3dSales.length;
+  return { perso: perso.profit, p3d, total: perso.profit + p3d, count };
+}
+function renderDash() {
+  const now = new Date();
+  const key = todayISO().slice(0, 7);
+  const prevD = new Date(now.getFullYear(), now.getMonth() - 1, 15);
+  const prevKey = prevD.getFullYear() + '-' + String(prevD.getMonth() + 1).padStart(2, '0');
+  const cur = monthProfit(key), prev = monthProfit(prevKey);
+  const monthName = now.toLocaleDateString('fr-FR', { month: 'long' });
+  const prevName = prevD.toLocaleDateString('fr-FR', { month: 'long' });
+  const de = /^[aeiouéèh]/i.test(monthName) ? "d'" : 'de ';
+  let cmp;
+  if (prev.total > 0) {
+    const pct = Math.round((cur.total - prev.total) / prev.total * 100);
+    cmp = `<b class="${pct >= 0 ? 'up' : 'down'}">${pct >= 0 ? '▲' : '▼'} ${Math.abs(pct)} %</b> par rapport à ${prevName} (${eur(prev.total)})`;
+  } else {
+    cmp = `${prevName.charAt(0).toUpperCase() + prevName.slice(1)} : ${eur(prev.total)}`;
+  }
+  $('#dash').innerHTML =
+    `<div class="lbl">💰 Bénéfice ${de}${monthName}</div>` +
+    `<div class="big ${cur.total < 0 ? 'neg' : ''}">${signed(cur.total)}</div>` +
+    `<div class="cmp">${cmp}</div>` +
+    `<div class="tiles">` +
+      `<div><b class="${cur.perso < 0 ? 'neg' : ''}">${signed(cur.perso)}</b><span>🛍️ Perso</span></div>` +
+      `<div><b>${signed(cur.p3d)}</b><span>🖨️ 3D</span></div>` +
+      `<div><b>${cur.count}</b><span>vente${cur.count > 1 ? 's' : ''}</span></div>` +
+    `</div>` +
+    `<div class="hint">Perso = ventes − achats (comme l'onglet Bénéfice). 3D = total des ventes.</div>`;
 }
 
 function render() {
