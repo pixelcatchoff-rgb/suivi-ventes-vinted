@@ -204,7 +204,7 @@ label.f input::-webkit-date-and-time-value{text-align:left}
         <button data-r="month">Par mois</button>
       </div>
       <div id="recap"></div>
-      <p class="note">Les ventes sont classées selon la date de vente. « À virer » = argent reçu sur Vinted mais pas encore viré.</p>
+      <p class="note">Les ventes sont classées selon la date de vente. « À virer » = argent arrivé sur Vinted mais pas encore viré.</p>
     </div>
 
     <div id="tab-profit" class="hidden">
@@ -262,7 +262,7 @@ label.f input::-webkit-date-and-time-value{text-align:left}
       <small id="dateHint">Laisse vide si l'article est encore en vente.</small>
     </label>
     <div class="checks" style="display:flex;gap:8px">
-      <label class="chk"><input type="checkbox" name="received"> Argent reçu sur Vinted</label>
+      <label class="chk"><input type="checkbox" name="received"> Argent sur Vinted</label>
       <label class="chk"><input type="checkbox" name="transferred"> Argent viré</label>
     </div>
     <div class="actions">
@@ -530,7 +530,7 @@ function render() {
         ${space === 'perso' && !lotOf(s) && hasCost(s) ? `<div class="profit">Acheté ${eur(s.cost)} · Bénéfice <b class="${s.price - s.cost < 0 ? 'neg' : ''}">${signed(s.price - s.cost)}</b></div>` : ''}
         ${!s.shipDate ? `<button type="button" class="soldbtn" data-sold>✅ Vendu</button>` : `<div class="checks">
           <label class="chk ${s.received ? 'done' : ''}"><input type="checkbox" data-k="received" ${s.received ? 'checked' : ''}>
-            <span>Reçu sur Vinted${s.receivedAt ? `<small>le ${fmtDate(s.receivedAt)}</small>` : ''}</span></label>
+            <span>Argent sur Vinted${s.receivedAt ? `<small>le ${fmtDate(s.receivedAt)}</small>` : ''}</span></label>
           <label class="chk ${s.transferred ? 'done' : ''}"><input type="checkbox" data-k="transferred" ${s.transferred ? 'checked' : ''}>
             <span>${SPACES[space].transferLabel}${s.transferredAt ? `<small>le ${fmtDate(s.transferredAt)}</small>` : ''}</span></label>
         </div>`}
@@ -980,7 +980,7 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 
 go(location.hash.slice(1) in SPACES ? location.hash.slice(1) : null);
 
-const APP_VERSION = '2026-12-05c';
+const APP_VERSION = '2026-12-05d';
 if (location.protocol.startsWith('http')) {
   fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
     const m = t.match(/APP_VERSION = '([^']+)'/);
