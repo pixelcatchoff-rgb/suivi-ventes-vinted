@@ -130,6 +130,7 @@ tr.click{cursor:pointer}
 .soldbtn{display:block;width:100%;margin-top:10px;border:0;border-radius:10px;padding:11px;background:var(--accent);color:#fff;font-weight:700;font-size:1rem;cursor:pointer}
 @media (prefers-color-scheme: dark){ .soldbtn{color:#0b0d10} }
 #soldDlg form{padding:18px}
+.unsold{border:1px solid var(--line);background:none;color:var(--muted);border-radius:999px;padding:2px 10px;font-size:.78rem;margin-left:6px;cursor:pointer;vertical-align:middle}
 .capbox button{border:0;background:none;color:var(--muted);font-size:1.1rem;cursor:pointer}
 
 /* Formulaire */
@@ -525,7 +526,7 @@ function render() {
           <div class="name">${esc(s.name)}</div>
           <div class="price">${eur(s.price)}</div>
         </div>
-        <div class="date">${s.shipDate ? `🏷️ Vendu le ${fmtDate(s.shipDate)}` : '<span class="forsale">🕓 En vente</span>'}</div>
+        <div class="date">${s.shipDate ? `🏷️ Vendu le ${fmtDate(s.shipDate)} <button type="button" class="unsold" data-unsold>↩︎ Non vendu</button>` : '<span class="forsale">🕓 En vente</span>'}</div>
         ${space === 'perso' && lotOf(s) ? `<div class="profit">📦 Lot : ${esc(lotOf(s).name)} (${eur(lotOf(s).cost)})</div>` : ''}
         ${space === 'perso' && !lotOf(s) && hasCost(s) ? `<div class="profit">Acheté ${eur(s.cost)} · Bénéfice <b class="${s.price - s.cost < 0 ? 'neg' : ''}">${signed(s.price - s.cost)}</b></div>` : ''}
         ${!s.shipDate ? `<button type="button" class="soldbtn" data-sold>✅ Vendu</button>` : `<div class="checks">
@@ -686,6 +687,12 @@ soldForm.addEventListener('submit', e => {
   save(); soldDlg.close(); render(); toast('Vente enregistrée 🎉');
 });
 $('#list').addEventListener('click', e => {
+  if (e.target.closest('[data-unsold]')) {
+    const s = data[space].find(x => x.id === e.target.closest('.sale').dataset.id);
+    if (!confirm(`Remettre « ${s.name} » en vente ? La date de vente et les cases cochées seront retirées.`)) return;
+    Object.assign(s, { shipDate: '', received: false, receivedAt: null, transferred: false, transferredAt: null });
+    save(); render(); toast('Article remis en vente'); return;
+  }
   if (e.target.closest('[data-sold]')) {
     const s = data[space].find(x => x.id === e.target.closest('.sale').dataset.id);
     soldId = s.id; $('#soldName').textContent = s.name;
@@ -980,7 +987,7 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 
 go(location.hash.slice(1) in SPACES ? location.hash.slice(1) : null);
 
-const APP_VERSION = '2026-12-05d';
+const APP_VERSION = '2026-12-05e';
 if (location.protocol.startsWith('http')) {
   fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
     const m = t.match(/APP_VERSION = '([^']+)'/);
