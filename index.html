@@ -342,8 +342,15 @@ const todayISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.g
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 // ---------- Stockage ----------
+// Un article coché « reçu » ou « viré » est forcément vendu : s'il n'a pas de date de vente, on lui en donne une.
+function fixSold(d) {
+  let n = 0;
+  for (const k of ['perso', 'p3d']) for (const s of d[k] || [])
+    if (!s.shipDate && (s.received || s.transferred)) { s.shipDate = s.receivedAt || s.transferredAt || todayISO(); n++; }
+  return n;
+}
 function load() {
-  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.perso && d.p3d) { d.lots ||= []; return d; } } catch (e) {}
+  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.perso && d.p3d) { d.lots ||= []; if (fixSold(d)) localStorage.setItem(KEY, JSON.stringify(d)); return d; } } catch (e) {}
   return { perso: [], p3d: [], lots: [] };
 }
 let data = load();
@@ -664,6 +671,7 @@ $('#list').addEventListener('change', e => {
   s[k + 'At'] = e.target.checked ? todayISO() : null;
   if (k === 'transferred' && s.transferred && !s.received) { s.received = true; s.receivedAt = s.receivedAt || todayISO(); }
   if (k === 'received' && !s.received && s.transferred) { s.transferred = false; s.transferredAt = null; }
+  if ((s.received || s.transferred) && !s.shipDate) s.shipDate = todayISO();
   save(); render();
 });
 const soldDlg = $('#soldDlg'), soldForm = $('#soldForm');
@@ -923,6 +931,7 @@ form.addEventListener('submit', e => {
   }
   const received = form.received.checked || form.transferred.checked;
   const transferred = form.transferred.checked;
+  if (received && !form.shipDate.value) form.shipDate.value = todayISO();
   if (editingId) {
     const s = data[space].find(x => x.id === editingId);
     if (received && !s.received) s.receivedAt = todayISO();
@@ -962,7 +971,7 @@ $('#importFile').onchange = async e => {
     const d = parsed.data || parsed;
     if (!Array.isArray(d.perso) || !Array.isArray(d.p3d)) throw new Error();
     if (!confirm(`Restaurer ${d.perso.length + d.p3d.length} ventes ? Les ventes actuelles de cet appareil seront remplacées.`)) return;
-    data = { perso: d.perso, p3d: d.p3d, lots: Array.isArray(d.lots) ? d.lots : [] }; save(); renderHome(); toast('Données restaurées');
+    data = { perso: d.perso, p3d: d.p3d, lots: Array.isArray(d.lots) ? d.lots : [] }; fixSold(data); save(); renderHome(); toast('Données restaurées');
   } catch (err) { toast('⚠️ Fichier non reconnu'); }
 };
 
@@ -970,6 +979,18 @@ let toastTimer;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1800); }
 
 go(location.hash.slice(1) in SPACES ? location.hash.slice(1) : null);
+
+const APP_VERSION = '2026-12-05c';
+if (location.protocol.startsWith('http')) {
+  fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => {
+    const m = t.match(/APP_VERSION = '([^']+)'/);
+    if (!m || m[1] === APP_VERSION) return;
+    let tried = null; try { tried = sessionStorage.getItem('reloadFor'); } catch (e) {}
+    if (tried === m[1]) return;
+    try { sessionStorage.setItem('reloadFor', m[1]); } catch (e) {}
+    location.reload();
+  }).catch(() => {});
+}
 </script>
 </body>
 </html>
